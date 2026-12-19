@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="posters"
+        path="posters/" />
+    <cache-path
+        name="gpx"
+        path="gpx/" />
+    <cache-path
+        name="videos"
+        path="videos/" />
+    <cache-path
+        name="backups"
+        path="backups/" />
+</paths>

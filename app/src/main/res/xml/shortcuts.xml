@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:targetApi="25">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_route"
+        android:shortcutId="start_run"
+        android:shortcutLongLabel="@string/shortcut_start_run_long"
+        android:shortcutShortLabel="@string/shortcut_start_run_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.example.strvaa.MainActivity"
+            android:targetPackage="com.example.strvaa">
+            <extra
+                android:name="com.example.strvaa.extra.OPEN_START"
+                android:value="true" />
+            <extra
+                android:name="com.example.strvaa.extra.START_MODE"
+                android:value="RUN" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_route"
+        android:shortcutId="start_walk"
+        android:shortcutLongLabel="@string/shortcut_start_walk_long"
+        android:shortcutShortLabel="@string/shortcut_start_walk_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.example.strvaa.MainActivity"
+            android:targetPackage="com.example.strvaa">
+            <extra
+                android:name="com.example.strvaa.extra.OPEN_START"
+                android:value="true" />
+            <extra
+                android:name="com.example.strvaa.extra.START_MODE"
+                android:value="WALK" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_stat_route"
+        android:shortcutId="start_indoor"
+        android:shortcutLongLabel="@string/shortcut_start_indoor_long"
+        android:shortcutShortLabel="@string/shortcut_start_indoor_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.example.strvaa.MainActivity"
+            android:targetPackage="com.example.strvaa">
+            <extra
+                android:name="com.example.strvaa.extra.OPEN_START"
+                android:value="true" />
+            <extra
+                android:name="com.example.strvaa.extra.START_MODE"
+                android:value="WALK" />
+            <extra
+                android:name="com.example.strvaa.extra.START_INDOOR"
+                android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

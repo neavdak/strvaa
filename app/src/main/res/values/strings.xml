@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Strvaa</string>
+    <string name="tracking_channel_name">Active Run Tracking</string>
+    <string name="tracking_channel_description">Shows your live distance and elapsed time while recording a run or walk.</string>
+    <string name="auto_saved_channel_name">Auto-Detected Workouts</string>
+    <string name="auto_saved_channel_description">Notifies you when an automatically tracked walk or run is saved.</string>
+    <string name="share_poster_chooser">Share path design</string>
+    <string name="share_video_chooser">Share route replay video</string>
+    <string name="share_gpx_chooser">Export GPX route</string>
+    <string name="widget_label">Strvaa Latest Path</string>
+    <string name="widget_description">Shows your latest route design, weekly distance progress, and a quick-start button.</string>
+    <string name="widget_fallback_subtitle">Tap to open Strvaa</string>
+    <string name="qs_tile_label">Strvaa Track</string>
+    <string name="shortcut_start_run_short">Start Run</string>
+    <string name="shortcut_start_run_long">Start GPS Run</string>
+    <string name="shortcut_start_walk_short">Start Walk</string>
+    <string name="shortcut_start_walk_long">Start GPS Walk</string>
+    <string name="shortcut_start_indoor_short">Indoor Walk</string>
+    <string name="shortcut_start_indoor_long">Start Indoor Session</string>
+</resources>
