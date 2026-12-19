@@ -14,4 +14,8 @@
 .cxx
 .kotlin
 /.idea/deploymentTargetSelector.xml
+*.jks
+*.keystore
+keystore.properties
+/keystore/
 local.properties
