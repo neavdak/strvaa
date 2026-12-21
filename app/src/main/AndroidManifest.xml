@@ -126,6 +126,42 @@
                 android:resource="@xml/strvaa_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.StrvaaStepDialReceiver"
+            android:exported="true"
+            android:label="@string/widget_step_dial_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/strvaa_step_dial_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StrvaaStreakReceiver"
+            android:exported="true"
+            android:label="@string/widget_streak_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/strvaa_streak_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StrvaaRouteArtReceiver"
+            android:exported="true"
+            android:label="@string/widget_route_art_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/strvaa_route_art_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

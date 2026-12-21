@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg_pop"
+    android:orientation="vertical"
+    android:padding="16dp"
+    tools:ignore="HardcodedText,UseAppTint">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Evening Run"
+        android:textColor="#6B7280"
+        android:textSize="12sp" />
+
+    <ImageView
+        android:layout_width="48dp"
+        android:layout_height="0dp"
+        android:layout_gravity="center"
+        android:layout_weight="1"
+        android:contentDescription="@string/app_name"
+        android:src="@drawable/ic_stat_route"
+        android:tint="#FF5A1F" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="3.30 km"
+        android:textColor="#121418"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="58:23 · 17:42 /km"
+        android:textColor="#6B7280"
+        android:textSize="11sp" />
+</LinearLayout>

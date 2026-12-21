@@ -7,8 +7,14 @@
     <string name="share_poster_chooser">Share path design</string>
     <string name="share_video_chooser">Share route replay video</string>
     <string name="share_gpx_chooser">Export GPX route</string>
-    <string name="widget_label">Strvaa Latest Path</string>
-    <string name="widget_description">Shows your latest route design, weekly distance progress, and a quick-start button.</string>
+    <string name="widget_label">Strvaa · Quick Deck</string>
+    <string name="widget_description">Latest route preview with quick Run and Walk launchers. Tap ✦ to cycle Mint, Blaze, Pop, and Light themes.</string>
+    <string name="widget_step_dial_label">Strvaa · Steps</string>
+    <string name="widget_step_dial_description">Clean daily step counter with progress ring and 7-day pill chart. Tap the ring to switch themes.</string>
+    <string name="widget_streak_label">Strvaa · Activity Grid</string>
+    <string name="widget_streak_description">13-week contribution grid with dual progress rings, streak stats, and quick Run/Walk buttons.</string>
+    <string name="widget_route_art_label">Strvaa · Route Card</string>
+    <string name="widget_route_art_description">Editorial card of your latest GPS route or overlaid Heatmap with crisp stats and theme toggle.</string>
     <string name="widget_fallback_subtitle">Tap to open Strvaa</string>
     <string name="qs_tile_label">Strvaa Track</string>
     <string name="shortcut_start_run_short">Start Run</string>
