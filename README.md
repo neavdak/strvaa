@@ -4,7 +4,7 @@
 
 Strvaa tracks outdoor GPS routes, indoor walks/runs, and all-day steps with interactive **Hours / Days / Weeks / Months** analytics, **4 responsive home screen widgets**, customizable vector route art, animated 9:16 replay videos, photo overlays, and monthly/yearly collages — with zero accounts, zero cloud lock-in, and all data stored locally on-device.
 
-> **Latest Release:** [Download Strvaa v1.2.0 APK](https://github.com/neavdak/strvaa/releases/latest) *(Android 7.0+ / API 24+, universal arm64/armeabi-v7a/x86/x86_64)*
+> **Latest Release:** [Download Strvaa v1.2.1 APK](https://github.com/neavdak/strvaa/releases/latest) *(Android 7.0+ / API 24+, universal arm64/armeabi-v7a/x86/x86_64)*
 
 ---
 

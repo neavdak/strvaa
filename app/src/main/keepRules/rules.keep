@@ -2,3 +2,16 @@
 -keep class * implements androidx.glance.appwidget.action.ActionCallback {
     public <init>();
 }
+
+# Keep RoomDatabase generated implementations' no-arg constructors under R8 full mode.
+# Glance pulls in WorkManager 2.7.1 -> Room 2.2.5, whose bundled consumer rule
+# (`-keep class * extends androidx.room.RoomDatabase`) omits `<init>()`, causing
+# Room.getGeneratedImplementation(WorkDatabase) to crash on cold launch in release builds.
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+
+# Keep WorkManager InputMerger no-arg constructors instantiated via reflection under R8 full mode.
+-keep class * extends androidx.work.InputMerger {
+    <init>();
+}
