@@ -267,6 +267,66 @@ object StrvaaIcons {
         }
     }
 
+    val ChevronLeft: ImageVector by lazy {
+        strokeIcon("ChevronLeft") {
+            moveTo(14.5f, 6.5f); lineTo(9f, 12f); lineTo(14.5f, 17.5f)
+        }
+    }
+
+    val Target: ImageVector by lazy {
+        strokeIcon("Target", strokeWidth = 1.8f) {
+            circle(12f, 12f, 8.5f)
+            circle(12f, 12f, 4.5f)
+            circle(12f, 12f, 1.2f)
+        }
+    }
+
+    val Footsteps: ImageVector by lazy {
+        strokeIcon("Footsteps", strokeWidth = 1.9f) {
+            // Left footprint
+            moveTo(7.5f, 11.5f)
+            curveTo(5.8f, 11.5f, 5f, 9.6f, 5.2f, 7.4f)
+            curveTo(5.4f, 5.2f, 6.8f, 3.8f, 8.2f, 4f)
+            curveTo(9.6f, 4.2f, 10.3f, 6f, 10f, 8.2f)
+            curveTo(9.7f, 10.2f, 8.9f, 11.5f, 7.5f, 11.5f)
+            close()
+            circle(7.4f, 14.3f, 1.3f)
+            // Right footprint (offset lower)
+            moveTo(16.2f, 16.5f)
+            curveTo(14.5f, 16.5f, 13.7f, 14.6f, 14f, 12.4f)
+            curveTo(14.2f, 10.2f, 15.6f, 8.8f, 17f, 9f)
+            curveTo(18.4f, 9.2f, 19f, 11f, 18.7f, 13.2f)
+            curveTo(18.4f, 15.2f, 17.6f, 16.5f, 16.2f, 16.5f)
+            close()
+            circle(16.2f, 19.3f, 1.3f)
+        }
+    }
+
+    val ZoomIn: ImageVector by lazy {
+        strokeIcon("ZoomIn", strokeWidth = 1.9f) {
+            circle(11f, 11f, 6.5f)
+            moveTo(16f, 16f); lineTo(20.5f, 20.5f)
+            moveTo(8.5f, 11f); horizontalLineTo(13.5f)
+            moveTo(11f, 8.5f); verticalLineTo(13.5f)
+        }
+    }
+
+    val ZoomOut: ImageVector by lazy {
+        strokeIcon("ZoomOut", strokeWidth = 1.9f) {
+            circle(11f, 11f, 6.5f)
+            moveTo(16f, 16f); lineTo(20.5f, 20.5f)
+            moveTo(8.5f, 11f); horizontalLineTo(13.5f)
+        }
+    }
+
+    val MoreVert: ImageVector by lazy {
+        fillIcon("MoreVert") {
+            circle(12f, 5.5f, 1.5f)
+            circle(12f, 12f, 1.5f)
+            circle(12f, 18.5f, 1.5f)
+        }
+    }
+
     private fun strokeIcon(
         name: String,
         strokeWidth: Float = 2f,

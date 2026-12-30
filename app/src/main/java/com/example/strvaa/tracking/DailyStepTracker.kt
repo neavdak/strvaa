@@ -38,6 +38,8 @@ data class DailyStepState(
     val todaySteps: Int = 0,
     val dailyGoal: Int = DEFAULT_DAILY_GOAL,
     val historyByDay: Map<Long, Int> = emptyMap(),
+    val halfHourBucketsByDay: Map<Long, Map<Int, Int>> = emptyMap(),
+    val lastUpdatedMs: Long = 0L,
     val hasSensor: Boolean = false,
     val isPermissionGranted: Boolean = false,
 ) {
@@ -51,10 +53,129 @@ data class DailyStepUpdate(
     val lastRawCounter: Float,
     val todaySteps: Int,
     val historyByDay: Map<Long, Int>,
+    val deltaSteps: Int = 0,
 )
 
 object DailyStepMath {
-    private const val MAX_HISTORY_DAYS = 90L
+    const val MAX_HISTORY_DAYS = 400L
+    const val MAX_BUCKET_HISTORY_DAYS = 90L
+    const val HALF_HOUR_SLOTS = 48
+
+    fun halfHourSlot(epochMs: Long): Int {
+        val c = Calendar.getInstance().apply { timeInMillis = epochMs }
+        val hour = c.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+        val minute = c.get(Calendar.MINUTE).coerceIn(0, 59)
+        return (hour * 2 + minute / 30).coerceIn(0, HALF_HOUR_SLOTS - 1)
+    }
+
+    /**
+     * Inverse of [GeoMath.localDayKey]: converts a local civil day key back to a local midnight [Calendar].
+     */
+    fun dayKeyToCalendar(dayKey: Long): Calendar {
+        val utc = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = dayKey * 86_400_000L
+        }
+        return Calendar.getInstance().apply {
+            set(Calendar.YEAR, utc.get(Calendar.YEAR))
+            set(Calendar.MONTH, utc.get(Calendar.MONTH))
+            set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+    }
+
+    /**
+     * Distributes [totalSteps] recorded over `[startMs, endMs]` proportionally across all
+     * overlapping 30-minute local slots, keyed by `(dayKey, slotIndex 0..47)`.
+     */
+    fun distributeIntervalToHalfHourSlots(
+        startMs: Long,
+        endMs: Long,
+        totalSteps: Int,
+    ): Map<Long, Map<Int, Int>> {
+        if (totalSteps <= 0) return emptyMap()
+        val safeEnd = max(endMs, startMs)
+        val totalDur = safeEnd - startMs
+        if (totalDur < 1_000L) {
+            val dKey = GeoMath.localDayKey(startMs)
+            val slot = halfHourSlot(startMs)
+            return mapOf(dKey to mapOf(slot to totalSteps))
+        }
+
+        // Collect overlapping half-hour segments
+        data class Slice(val dayKey: Long, val slot: Int, val overlapMs: Long)
+        val slices = ArrayList<Slice>(4)
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = startMs
+            set(Calendar.MINUTE, if (get(Calendar.MINUTE) < 30) 0 else 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        var guard = 0
+        while (cal.timeInMillis < safeEnd && guard < 200) {
+            val sliceStart = cal.timeInMillis
+            cal.add(Calendar.MINUTE, 30)
+            val sliceEnd = cal.timeInMillis
+            val overlapStart = max(startMs, sliceStart)
+            val overlapEnd = minOf(safeEnd, sliceEnd)
+            val overlap = overlapEnd - overlapStart
+            if (overlap > 0L) {
+                slices.add(
+                    Slice(
+                        dayKey = GeoMath.localDayKey(sliceStart),
+                        slot = halfHourSlot(sliceStart),
+                        overlapMs = overlap,
+                    )
+                )
+            }
+            guard++
+        }
+
+        if (slices.isEmpty()) {
+            val dKey = GeoMath.localDayKey(startMs)
+            val slot = halfHourSlot(startMs)
+            return mapOf(dKey to mapOf(slot to totalSteps))
+        }
+
+        val overlapSum = slices.sumOf { it.overlapMs }.coerceAtLeast(1L)
+        val out = LinkedHashMap<Long, MutableMap<Int, Int>>()
+        var assigned = 0
+        for (i in slices.indices) {
+            val s = slices[i]
+            val count = if (i == slices.lastIndex) {
+                (totalSteps - assigned).coerceAtLeast(0)
+            } else {
+                ((totalSteps.toDouble() * s.overlapMs) / overlapSum).toInt().coerceAtLeast(0)
+            }
+            assigned += count
+            if (count > 0) {
+                val dayMap = out.getOrPut(s.dayKey) { LinkedHashMap() }
+                dayMap[s.slot] = (dayMap[s.slot] ?: 0) + count
+            }
+        }
+        return out
+    }
+
+    fun estimateStepDistanceMeters(steps: Int, walkStrideMeters: Float = 0.74f): Double {
+        if (steps <= 0) return 0.0
+        return steps.toDouble() * walkStrideMeters.coerceIn(0.45f, 1.30f).toDouble()
+    }
+
+    fun estimateStepCalories(steps: Int, weightKg: Float = 70f): Int {
+        if (steps <= 0) return 0
+        // ~0.037–0.042 kcal/step at 70kg (~290 kcal for 7,663 steps, matching Samsung Health)
+        return ((steps.toDouble() * 0.00054) * weightKg.coerceIn(30f, 200f).toDouble()).toInt()
+    }
+
+    fun pruneHalfHourBuckets(
+        buckets: Map<Long, Map<Int, Int>>,
+        todayKey: Long,
+    ): Map<Long, Map<Int, Int>> {
+        val cutoff = todayKey - MAX_BUCKET_HISTORY_DAYS
+        return buckets.filterKeys { it in cutoff..todayKey }
+    }
 
     /**
      * Updates daily step totals from a cumulative hardware [Sensor.TYPE_STEP_COUNTER] reading.
@@ -92,12 +213,13 @@ object DailyStepMath {
             } else {
                 // Device rebooted mid-day; counter restarted from 0.
                 sensorValue.toInt()
-            }
+            }.coerceAtLeast(0)
             return DailyStepUpdate(
                 dayKey = todayKey,
                 lastRawCounter = sensorValue,
-                todaySteps = currentSafe + delta.coerceAtLeast(0),
+                todaySteps = currentSafe + delta,
                 historyByDay = pruneHistory(savedHistory, todayKey),
+                deltaSteps = delta,
             )
         }
 
@@ -108,6 +230,7 @@ object DailyStepMath {
                 lastRawCounter = sensorValue,
                 todaySteps = currentSafe,
                 historyByDay = pruneHistory(savedHistory, todayKey),
+                deltaSteps = 0,
             )
         }
 
@@ -135,6 +258,7 @@ object DailyStepMath {
             lastRawCounter = sensorValue,
             todaySteps = newToday,
             historyByDay = pruneHistory(updatedHistory, todayKey),
+            deltaSteps = newToday,
         )
     }
 
@@ -318,11 +442,13 @@ class DailyStepTracker(context: Context) {
 
     /**
      * Merges external daily step totals (from offline backup restore or Health Connect)
-     * using max(existing, incoming) per calendar day so local counts are never downgraded.
+     * and optional 30-minute bucket distributions using max(existing, incoming) per day/slot
+     * so local counts are never downgraded.
      */
     fun mergeExternalSteps(
         stepsByDay: Map<Long, Int>,
         goalOverride: Int? = null,
+        bucketsByDay: Map<Long, Map<Int, Int>> = emptyMap(),
         nowMs: Long = System.currentTimeMillis(),
     ) {
         val todayKey = GeoMath.localDayKey(nowMs)
@@ -337,10 +463,21 @@ class DailyStepTracker(context: Context) {
                 if (safe <= 0) continue
                 if (dayKey == todayKey) {
                     mergedToday = max(mergedToday, safe)
-                } else if (dayKey in (todayKey - 90L) until todayKey) {
+                } else if (dayKey in (todayKey - DailyStepMath.MAX_HISTORY_DAYS) until todayKey) {
                     mergedHistory[dayKey] = max(mergedHistory[dayKey] ?: 0, safe)
                 }
             }
+
+            val mergedBuckets = readBuckets().mapValues { it.value.toMutableMap() }.toMutableMap()
+            for ((dayKey, incomingSlots) in bucketsByDay) {
+                if (dayKey !in (todayKey - DailyStepMath.MAX_BUCKET_HISTORY_DAYS)..todayKey) continue
+                val existing = mergedBuckets.getOrPut(dayKey) { LinkedHashMap() }
+                for ((slot, count) in incomingSlots) {
+                    if (slot !in 0 until DailyStepMath.HALF_HOUR_SLOTS || count <= 0) continue
+                    existing[slot] = max(existing[slot] ?: 0, count)
+                }
+            }
+            val prunedBuckets = DailyStepMath.pruneHalfHourBuckets(mergedBuckets, todayKey)
 
             val finalGoal = (goalOverride ?: prefs.getInt(KEY_DAILY_GOAL, DailyStepState.DEFAULT_DAILY_GOAL))
                 .coerceIn(1_000, 50_000)
@@ -349,13 +486,17 @@ class DailyStepTracker(context: Context) {
                 putLong(KEY_DAY_KEY, todayKey)
                 putInt(KEY_TODAY_STEPS, mergedToday)
                 putInt(KEY_DAILY_GOAL, finalGoal)
+                putLong(KEY_LAST_UPDATED_MS, nowMs)
                 putString(KEY_HISTORY, writeHistory(mergedHistory))
+                putString(KEY_BUCKETS, writeBuckets(prunedBuckets))
             }
             _state.value = DailyStepState(
                 dayKey = todayKey,
                 todaySteps = mergedToday,
                 dailyGoal = finalGoal,
                 historyByDay = mergedHistory,
+                halfHourBucketsByDay = prunedBuckets,
+                lastUpdatedMs = nowMs,
                 hasSensor = stepCounter != null,
                 isPermissionGranted = hasPermission(),
             )
@@ -408,7 +549,9 @@ class DailyStepTracker(context: Context) {
     }
 
     private fun recordRawReading(rawCounter: Float) {
-        val todayKey = GeoMath.localDayKey(System.currentTimeMillis())
+        val nowMs = System.currentTimeMillis()
+        val todayKey = GeoMath.localDayKey(nowMs)
+        val currentSlot = DailyStepMath.halfHourSlot(nowMs)
         synchronized(lock) {
             val savedDay = prefs.getLong(KEY_DAY_KEY, -1L)
             val savedRaw = prefs.getFloat(KEY_LAST_RAW, -1f)
@@ -422,17 +565,32 @@ class DailyStepTracker(context: Context) {
                 sensorValue = rawCounter,
                 todayKey = todayKey,
             )
+            val buckets = readBuckets().mapValues { it.value.toMutableMap() }.toMutableMap()
+            if (update.deltaSteps > 0) {
+                val daySlots = buckets.getOrPut(update.dayKey) { LinkedHashMap() }
+                daySlots[currentSlot] = (daySlots[currentSlot] ?: 0) + update.deltaSteps
+            }
+            val prunedBuckets = DailyStepMath.pruneHalfHourBuckets(buckets, update.dayKey)
+            val updatedAt = if (update.deltaSteps > 0 || prefs.getLong(KEY_LAST_UPDATED_MS, 0L) == 0L) {
+                nowMs
+            } else {
+                prefs.getLong(KEY_LAST_UPDATED_MS, nowMs)
+            }
             prefs.edit {
                 putLong(KEY_DAY_KEY, update.dayKey)
                 putFloat(KEY_LAST_RAW, update.lastRawCounter)
                 putInt(KEY_TODAY_STEPS, update.todaySteps)
+                putLong(KEY_LAST_UPDATED_MS, updatedAt)
                 putString(KEY_HISTORY, writeHistory(update.historyByDay))
+                putString(KEY_BUCKETS, writeBuckets(prunedBuckets))
             }
             _state.value = DailyStepState(
                 dayKey = update.dayKey,
                 todaySteps = update.todaySteps,
                 dailyGoal = prefs.getInt(KEY_DAILY_GOAL, DailyStepState.DEFAULT_DAILY_GOAL),
                 historyByDay = update.historyByDay,
+                halfHourBucketsByDay = prunedBuckets,
+                lastUpdatedMs = updatedAt,
                 hasSensor = stepCounter != null,
                 isPermissionGranted = hasPermission(),
             )
@@ -445,12 +603,15 @@ class DailyStepTracker(context: Context) {
             val savedDay = prefs.getLong(KEY_DAY_KEY, -1L)
             val savedSteps = prefs.getInt(KEY_TODAY_STEPS, 0)
             val history = readHistory()
+            val buckets = readBuckets()
             val displaySteps = if (savedDay == todayKey) savedSteps.coerceAtLeast(0) else 0
             return DailyStepState(
                 dayKey = if (savedDay == todayKey) savedDay else todayKey,
                 todaySteps = displaySteps,
                 dailyGoal = prefs.getInt(KEY_DAILY_GOAL, DailyStepState.DEFAULT_DAILY_GOAL),
                 historyByDay = history,
+                halfHourBucketsByDay = buckets,
+                lastUpdatedMs = prefs.getLong(KEY_LAST_UPDATED_MS, 0L),
                 hasSensor = stepCounter != null,
                 isPermissionGranted = hasPermission(),
             )
@@ -480,6 +641,51 @@ class DailyStepTracker(context: Context) {
         return obj.toString()
     }
 
+    private fun readBuckets(): Map<Long, Map<Int, Int>> {
+        val raw = prefs.getString(KEY_BUCKETS, null) ?: return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            val result = LinkedHashMap<Long, Map<Int, Int>>()
+            val dayKeys = root.keys()
+            while (dayKeys.hasNext()) {
+                val dkStr = dayKeys.next()
+                val dk = dkStr.toLongOrNull() ?: continue
+                val dayObj = root.optJSONObject(dkStr) ?: continue
+                val slotMap = LinkedHashMap<Int, Int>()
+                val slotKeys = dayObj.keys()
+                while (slotKeys.hasNext()) {
+                    val sk = slotKeys.next()
+                    val slot = sk.toIntOrNull() ?: continue
+                    val count = dayObj.optInt(sk, 0)
+                    if (slot in 0 until DailyStepMath.HALF_HOUR_SLOTS && count > 0) {
+                        slotMap[slot] = count
+                    }
+                }
+                if (slotMap.isNotEmpty()) {
+                    result[dk] = slotMap
+                }
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun writeBuckets(buckets: Map<Long, Map<Int, Int>>): String {
+        val root = JSONObject()
+        for ((dayKey, slots) in buckets) {
+            if (slots.isEmpty()) continue
+            val dayObj = JSONObject()
+            for ((slot, count) in slots) {
+                if (slot in 0 until DailyStepMath.HALF_HOUR_SLOTS && count > 0) {
+                    dayObj.put(slot.toString(), count)
+                }
+            }
+            if (dayObj.length() > 0) {
+                root.put(dayKey.toString(), dayObj)
+            }
+        }
+        return root.toString()
+    }
+
     private fun notifyWidget() {
         scope.launch {
             runCatching { StrvaaWidgetUpdater.refresh(appContext) }
@@ -493,5 +699,7 @@ class DailyStepTracker(context: Context) {
         private const val KEY_TODAY_STEPS = "today_steps"
         private const val KEY_DAILY_GOAL = "daily_step_goal"
         private const val KEY_HISTORY = "history_json"
+        private const val KEY_BUCKETS = "half_hour_buckets_json"
+        private const val KEY_LAST_UPDATED_MS = "last_updated_ms"
     }
 }

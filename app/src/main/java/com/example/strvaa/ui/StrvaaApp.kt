@@ -72,6 +72,8 @@ import com.example.strvaa.ui.screens.HeatmapScreen
 import com.example.strvaa.ui.screens.HistoryScreen
 import com.example.strvaa.ui.screens.RunDetailScreen
 import com.example.strvaa.ui.screens.StatsScreen
+import com.example.strvaa.ui.screens.StepsScreen
+import com.example.strvaa.ui.screens.StepsTrendsScreen
 import com.example.strvaa.ui.screens.TrackScreen
 import com.example.strvaa.ui.theme.StrvaaColors
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +89,8 @@ fun StrvaaApp(
     onQuickStartHandled: () -> Unit = {},
     openSessionIdRequested: String? = null,
     onOpenSessionHandled: () -> Unit = {},
+    openStepsRequested: Boolean = false,
+    onOpenStepsHandled: () -> Unit = {},
     viewModel: StrvaaViewModel = viewModel(),
 ) {
     val context = LocalContext.current
@@ -109,6 +113,7 @@ fun StrvaaApp(
     val historyFilter by viewModel.historyFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val showHeatmap by viewModel.showHeatmap.collectAsStateWithLifecycle()
+    val stepTrendsRequest by viewModel.stepTrendsRequest.collectAsStateWithLifecycle()
     val selectedSession by viewModel.selectedSession.collectAsStateWithLifecycle()
     val pendingDraft by viewModel.pendingDraft.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -481,6 +486,7 @@ fun StrvaaApp(
         onQuickStartHandled()
         viewModel.closeSession()
         viewModel.closeHeatmap()
+        viewModel.closeStepTrends()
         viewModel.selectTab(AppTab.TRACK)
         if (!trackingState.isActive && trackingState.countdownSeconds == null) {
             req.mode?.let(viewModel::setMode)
@@ -494,8 +500,18 @@ fun StrvaaApp(
         val sessionId = openSessionIdRequested ?: return@LaunchedEffect
         onOpenSessionHandled()
         viewModel.closeHeatmap()
+        viewModel.closeStepTrends()
         viewModel.selectTab(AppTab.HISTORY)
         viewModel.openSession(sessionId)
+    }
+
+    LaunchedEffect(openStepsRequested) {
+        if (!openStepsRequested) return@LaunchedEffect
+        onOpenStepsHandled()
+        viewModel.closeSession()
+        viewModel.closeHeatmap()
+        viewModel.closeStepTrends()
+        viewModel.selectTab(AppTab.STEPS)
     }
 
     LaunchedEffect(trackingState.errorMessage) {
@@ -510,7 +526,31 @@ fun StrvaaApp(
         viewModel.clearStatus()
     }
 
+    val connectHealthConnectAction: () -> Unit = {
+        when (healthConnectState.availability) {
+            HealthConnectAvailability.UPDATE_REQUIRED -> openHealthConnectStore(context)
+            HealthConnectAvailability.AVAILABLE -> {
+                val perms = viewModel.healthConnectPermissions
+                if (perms.isNotEmpty()) {
+                    launchHealthConnectPerms(perms)
+                }
+            }
+            HealthConnectAvailability.UNAVAILABLE -> {
+                viewModel.postStatus("Health Connect is not available on this device")
+            }
+        }
+    }
+
+    val requestDailyStepsPermissionAction: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            dailyStepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+        } else {
+            viewModel.startDailySteps()
+        }
+    }
+
     val activeDetail = selectedSession
+    val activeTrends = stepTrendsRequest
     when {
         activeDetail != null -> {
             BackHandler { viewModel.closeSession() }
@@ -533,6 +573,32 @@ fun StrvaaApp(
                 weightKg = settings.weightKg,
                 onTrimRoute = { startFrac, endFrac ->
                     viewModel.trimSession(activeDetail.id, startFrac, endFrac)
+                },
+            )
+        }
+
+        activeTrends != null -> {
+            BackHandler { viewModel.closeStepTrends() }
+            StepsTrendsScreen(
+                dailySteps = dailySteps,
+                sessions = sessions,
+                unit = unit,
+                walkStrideMeters = settings.walkStrideMeters,
+                weightKg = settings.weightKg,
+                initialTab = activeTrends.initialTab,
+                initialAnchorDayKey = activeTrends.anchorDayKey,
+                healthConnectState = healthConnectState,
+                onBack = viewModel::closeStepTrends,
+                onEditDailyStepGoal = { showEditDailyStepGoalDialog = true },
+                onSyncHealthConnect = viewModel::syncHealthConnect,
+                onConnectHealthConnect = connectHealthConnectAction,
+                onOpenSession = { id ->
+                    viewModel.closeStepTrends()
+                    viewModel.openSession(id)
+                },
+                onOpenHistory = {
+                    viewModel.closeStepTrends()
+                    viewModel.selectTab(AppTab.HISTORY)
                 },
             )
         }
@@ -565,6 +631,7 @@ fun StrvaaApp(
                                     Icon(
                                         imageVector = when (tab) {
                                             AppTab.TRACK -> StrvaaIcons.Route
+                                            AppTab.STEPS -> StrvaaIcons.Footsteps
                                             AppTab.HISTORY -> StrvaaIcons.History
                                             AppTab.STATS -> StrvaaIcons.Stats
                                         },
@@ -624,6 +691,24 @@ fun StrvaaApp(
                                 .consumeWindowInsets(innerPadding),
                         )
 
+                        AppTab.STEPS -> StepsScreen(
+                            dailySteps = dailySteps,
+                            sessions = sessions,
+                            unit = unit,
+                            walkStrideMeters = settings.walkStrideMeters,
+                            weightKg = settings.weightKg,
+                            healthConnectState = healthConnectState,
+                            contentPadding = innerPadding,
+                            onEditDailyStepGoal = { showEditDailyStepGoalDialog = true },
+                            onRequestStepPermission = requestDailyStepsPermissionAction,
+                            onOpenTrends = { trendTab, anchorDay ->
+                                viewModel.openStepTrends(trendTab, anchorDay)
+                            },
+                            onConnectHealthConnect = connectHealthConnectAction,
+                            onSyncHealthConnect = viewModel::syncHealthConnect,
+                            modifier = Modifier.consumeWindowInsets(innerPadding),
+                        )
+
                         AppTab.HISTORY -> HistoryScreen(
                             sessions = sessions,
                             filter = historyFilter,
@@ -649,32 +734,14 @@ fun StrvaaApp(
                             preferredStyle = preferredStyle,
                             contentPadding = innerPadding,
                             onEditGoal = { showEditGoalDialog = true },
-                            onRequestStepPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                    dailyStepPermissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                                } else {
-                                    viewModel.startDailySteps()
-                                }
-                            },
+                            onRequestStepPermission = requestDailyStepsPermissionAction,
                             onEditDailyStepGoal = { showEditDailyStepGoalDialog = true },
+                            onOpenSteps = { viewModel.selectTab(AppTab.STEPS) },
                             onOpenSession = viewModel::openSession,
                             onOpenHeatmap = viewModel::openHeatmap,
                             healthConnectState = healthConnectState,
                             onOpenCollage = { showCollageDialog = true },
-                            onConnectHealthConnect = {
-                                when (healthConnectState.availability) {
-                                    HealthConnectAvailability.UPDATE_REQUIRED -> openHealthConnectStore(context)
-                                    HealthConnectAvailability.AVAILABLE -> {
-                                        val perms = viewModel.healthConnectPermissions
-                                        if (perms.isNotEmpty()) {
-                                            launchHealthConnectPerms(perms)
-                                        }
-                                    }
-                                    HealthConnectAvailability.UNAVAILABLE -> {
-                                        viewModel.postStatus("Health Connect is not available on this device")
-                                    }
-                                }
-                            },
+                            onConnectHealthConnect = connectHealthConnectAction,
                             onSyncHealthConnect = viewModel::syncHealthConnect,
                             onExportBackup = {
                                 val stamp = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())

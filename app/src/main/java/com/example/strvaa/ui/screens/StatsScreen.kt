@@ -86,6 +86,7 @@ fun StatsScreen(
     onOpenSession: (String) -> Unit,
     onOpenHeatmap: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenSteps: () -> Unit = {},
     healthConnectState: HealthConnectUiState = HealthConnectUiState(),
     onOpenCollage: () -> Unit = {},
     onConnectHealthConnect: () -> Unit = {},
@@ -161,8 +162,13 @@ fun StatsScreen(
                             maxLines = 2,
                         )
                     }
-                    TextButton(onClick = onEditDailyStepGoal) {
-                        Text("Edit")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onOpenSteps) {
+                            Text("Details")
+                        }
+                        TextButton(onClick = onEditDailyStepGoal) {
+                            Text("Edit")
+                        }
                     }
                 }
 

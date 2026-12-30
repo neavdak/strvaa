@@ -181,25 +181,80 @@ class HealthConnectManager(context: Context) {
             prefs.edit { putStringSet(KEY_EXPORTED_IDS, exportedIds) }
         }
 
-        // 2. Read last 14 days of StepsRecord from Health Connect & merge per local day
+        // 2. Read up to 365 days of StepsRecord from Health Connect (paginated)
+        //    and aggregate daily totals + 30-minute time-of-day buckets (last 90 days).
         val now = Instant.now()
-        val fourteenDaysAgo = now.minusSeconds(14L * 86_400L)
-        val stepsResponse = client.readRecords(
-            ReadRecordsRequest(
-                recordType = StepsRecord::class,
-                timeRangeFilter = TimeRangeFilter.between(fourteenDaysAgo, now),
+        val nowMs = now.toEpochMilli()
+        val todayKey = GeoMath.localDayKey(nowMs)
+        val bucketCutoffDay = todayKey - DailyStepMath.MAX_BUCKET_HISTORY_DAYS
+        val yearAgo = now.minusSeconds(365L * 86_400L)
+
+        // Group by dataOrigin so multiple fitness apps don't double-count the same day/slot.
+        val byOriginDay = HashMap<String, HashMap<Long, Long>>()
+        val byOriginBuckets = HashMap<String, HashMap<Long, HashMap<Int, Int>>>()
+
+        var pageToken: String? = null
+        var pages = 0
+        do {
+            val response = client.readRecords(
+                ReadRecordsRequest(
+                    recordType = StepsRecord::class,
+                    timeRangeFilter = TimeRangeFilter.between(yearAgo, now),
+                    pageToken = pageToken,
+                )
             )
-        )
-        val importedByDay = HashMap<Long, Long>()
-        for (rec in stepsResponse.records) {
-            // Skip our own records to avoid double-counting against hardware step totals
-            if (rec.metadata.dataOrigin.packageName == appContext.packageName) continue
-            val dayKey = GeoMath.localDayKey(rec.startTime.toEpochMilli())
-            importedByDay[dayKey] = (importedByDay[dayKey] ?: 0L) + rec.count
+            for (rec in response.records) {
+                val origin = rec.metadata.dataOrigin.packageName
+                // Skip our own records to avoid double-counting against hardware step totals
+                if (origin == appContext.packageName) continue
+                val startMs = rec.startTime.toEpochMilli()
+                val endMs = rec.endTime.toEpochMilli().coerceAtLeast(startMs)
+                val countInt = rec.count.coerceIn(0L, 200_000L).toInt()
+                if (countInt <= 0) continue
+
+                val dayKey = GeoMath.localDayKey(startMs)
+                val originDays = byOriginDay.getOrPut(origin) { HashMap() }
+                originDays[dayKey] = (originDays[dayKey] ?: 0L) + countInt
+
+                if (dayKey >= bucketCutoffDay) {
+                    val distributed = DailyStepMath.distributeIntervalToHalfHourSlots(startMs, endMs, countInt)
+                    val originDayBuckets = byOriginBuckets.getOrPut(origin) { HashMap() }
+                    for ((dKey, slots) in distributed) {
+                        val slotMap = originDayBuckets.getOrPut(dKey) { HashMap() }
+                        for ((slot, sCount) in slots) {
+                            slotMap[slot] = (slotMap[slot] ?: 0) + sCount
+                        }
+                    }
+                }
+            }
+            pageToken = response.pageToken
+            pages++
+        } while (pageToken != null && pages < 25)
+
+        val mergedDays = HashMap<Long, Int>()
+        for (originDays in byOriginDay.values) {
+            for ((dk, total) in originDays) {
+                val clamped = total.coerceAtMost(200_000L).toInt()
+                mergedDays[dk] = maxOf(mergedDays[dk] ?: 0, clamped)
+            }
         }
-        val intMap = importedByDay.mapValues { it.value.coerceAtMost(200_000L).toInt() }
-        if (intMap.isNotEmpty()) {
-            dailyStepTracker.mergeExternalSteps(intMap)
+
+        val mergedBuckets = HashMap<Long, MutableMap<Int, Int>>()
+        for (originDayBuckets in byOriginBuckets.values) {
+            for ((dk, slots) in originDayBuckets) {
+                val target = mergedBuckets.getOrPut(dk) { HashMap() }
+                for ((slot, cnt) in slots) {
+                    target[slot] = maxOf(target[slot] ?: 0, cnt)
+                }
+            }
+        }
+
+        if (mergedDays.isNotEmpty() || mergedBuckets.isNotEmpty()) {
+            dailyStepTracker.mergeExternalSteps(
+                stepsByDay = mergedDays,
+                bucketsByDay = mergedBuckets,
+                nowMs = nowMs,
+            )
         }
 
         return buildString {
@@ -207,8 +262,8 @@ class HealthConnectManager(context: Context) {
             append(exportedCount)
             append(if (exportedCount == 1) " workout pushed" else " workouts pushed")
             append(" · ")
-            append(intMap.size)
-            append(if (intMap.size == 1) " step day read" else " step days read")
+            append(mergedDays.size)
+            append(if (mergedDays.size == 1) " step day read" else " step days read")
         }
     }
 

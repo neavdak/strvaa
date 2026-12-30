@@ -16,7 +16,9 @@ import com.example.strvaa.model.WorkoutPlan
 import com.example.strvaa.model.WorkoutPlanType
 import com.example.strvaa.tracking.DailyStepMath
 import com.example.strvaa.tracking.DailyStepState
+import com.example.strvaa.tracking.StepAnalytics
 import org.junit.Assert.assertEquals
+import java.util.Calendar
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -215,5 +217,86 @@ class NewFeaturesTest {
         val summary30 = DailyStepMath.buildHistorySummary(state, emptyList(), daysCount = 30, nowMs = now)
         assertEquals(30, summary30.days.size)
         assertTrue(summary30.days.last().isToday)
+    }
+
+    @Test
+    fun halfHourDistributionAndMultiPeriodStepAnalytics() {
+        // Anchor on Dec 21, 2026 at 14:45 local time
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.YEAR, 2026)
+            set(Calendar.MONTH, Calendar.DECEMBER)
+            set(Calendar.DAY_OF_MONTH, 21)
+            set(Calendar.HOUR_OF_DAY, 14)
+            set(Calendar.MINUTE, 45)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nowMs = cal.timeInMillis
+        val today = GeoMath.localDayKey(nowMs)
+
+        // Round-trip dayKey -> Calendar -> localDayKey
+        val roundTripped = GeoMath.localDayKey(DailyStepMath.dayKeyToCalendar(today).timeInMillis)
+        assertEquals(today, roundTripped)
+
+        // Interval crossing a 30-min boundary (14:15 to 15:15 = 60 min) distributes steps across 3 slots (28, 29, 30)
+        val start1415 = (cal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 14)
+            set(Calendar.MINUTE, 15)
+        }.timeInMillis
+        val end1515 = start1415 + 60L * 60_000L
+        val dist = DailyStepMath.distributeIntervalToHalfHourSlots(start1415, end1515, totalSteps = 1_200)
+        val todaySlots = dist[today]!!
+        assertEquals(1_200, todaySlots.values.sum())
+        assertEquals(300, todaySlots[28]) // 14:15 - 14:30 (15m = 25%)
+        assertEquals(600, todaySlots[29]) // 14:30 - 15:00 (30m = 50%)
+        assertEquals(300, todaySlots[30]) // 15:00 - 15:15 (15m = 25%)
+
+        val state = DailyStepState(
+            dayKey = today,
+            todaySteps = 7_663,
+            dailyGoal = 10_000,
+            historyByDay = mapOf(
+                today - 1L to 4_500,
+                today - 2L to 10_200,
+                today - 3L to 14_100,
+                today - 4L to 6_000,
+                today - 5L to 9_300,
+                today - 6L to 10_400,
+                today - 60L to 16_500,
+                today - 65L to 1_100,
+            ),
+            halfHourBucketsByDay = mapOf(
+                today to mapOf(28 to 621, 29 to 1_448, 30 to 410),
+            ),
+            lastUpdatedMs = nowMs,
+            hasSensor = true,
+            isPermissionGranted = true,
+        )
+
+        // Hours / Day Detail
+        val detail = StepAnalytics.buildDayDetail(state, emptyList(), dayKey = today, nowMs = nowMs)
+        assertEquals(48, detail.halfHourBars.size)
+        assertEquals(7_663, detail.steps)
+        assertNotNull(detail.mostActiveSlot)
+        assertEquals(29, detail.mostActiveSlot!!.slotIndex)
+        assertEquals("2:30 pm - 3:00 pm", detail.mostActiveSlot.rangeLabel)
+
+        // Days (7-day window)
+        val days = StepAnalytics.buildDaysPeriod(state, emptyList(), endDayKey = today, nowMs = nowMs)
+        assertEquals(7, days.bars.size)
+        assertEquals(3, days.daysTargetAchieved)
+        assertEquals(7_663 + 4_500 + 10_200 + 14_100 + 6_000 + 9_300 + 10_400, days.totalSteps)
+
+        // Weeks (8-week window)
+        val weeks = StepAnalytics.buildWeeksPeriod(state, emptyList(), anchorDayKey = today, nowMs = nowMs)
+        assertEquals(8, weeks.bars.size)
+        assertTrue(weeks.totalSteps > 0)
+
+        // Months (12-month year view)
+        val months = StepAnalytics.buildMonthsPeriod(state, emptyList(), year = 2026, nowMs = nowMs)
+        assertEquals(12, months.bars.size)
+        assertEquals(16_500, months.mostStepsDay?.steps)
+        assertEquals(1_100, months.fewestStepsDay?.steps)
+        assertEquals(4, months.daysTargetAchieved)
     }
 }

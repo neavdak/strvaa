@@ -68,6 +68,7 @@ val KEY_WIDGET_START = ActionParameters.Key<Boolean>(MainActivity.EXTRA_OPEN_STA
 val KEY_WIDGET_MODE = ActionParameters.Key<String>(MainActivity.EXTRA_START_MODE)
 val KEY_WIDGET_INDOOR = ActionParameters.Key<Boolean>(MainActivity.EXTRA_START_INDOOR)
 val KEY_WIDGET_SESSION_ID = ActionParameters.Key<String>(MainActivity.EXTRA_OPEN_SESSION_ID)
+val KEY_WIDGET_OPEN_STEPS = ActionParameters.Key<Boolean>(MainActivity.EXTRA_OPEN_STEPS)
 internal val KEY_WIDGET_KIND = ActionParameters.Key<String>("strvaa_widget_kind")
 
 internal enum class WidgetKind(val defaultThemeIndex: Int) {

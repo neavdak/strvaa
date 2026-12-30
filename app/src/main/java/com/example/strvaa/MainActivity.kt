@@ -22,6 +22,7 @@ class MainActivity : ComponentActivity() {
 
     private var quickStartRequest by mutableStateOf<QuickStartRequest?>(null)
     private var openSessionIdRequested by mutableStateOf<String?>(null)
+    private var openStepsRequested by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,6 +40,8 @@ class MainActivity : ComponentActivity() {
                     onQuickStartHandled = { quickStartRequest = null },
                     openSessionIdRequested = openSessionIdRequested,
                     onOpenSessionHandled = { openSessionIdRequested = null },
+                    openStepsRequested = openStepsRequested,
+                    onOpenStepsHandled = { openStepsRequested = false },
                 )
             }
         }
@@ -67,6 +70,10 @@ class MainActivity : ComponentActivity() {
             openSessionIdRequested = sessionId
             intent.removeExtra(EXTRA_OPEN_SESSION_ID)
         }
+        if (intent.getBooleanExtra(EXTRA_OPEN_STEPS, false)) {
+            openStepsRequested = true
+            intent.removeExtra(EXTRA_OPEN_STEPS)
+        }
     }
 
     companion object {
@@ -74,5 +81,6 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_START_MODE = "com.example.strvaa.extra.START_MODE"
         const val EXTRA_START_INDOOR = "com.example.strvaa.extra.START_INDOOR"
         const val EXTRA_OPEN_SESSION_ID = "com.example.strvaa.extra.OPEN_SESSION_ID"
+        const val EXTRA_OPEN_STEPS = "com.example.strvaa.extra.OPEN_STEPS"
     }
 }

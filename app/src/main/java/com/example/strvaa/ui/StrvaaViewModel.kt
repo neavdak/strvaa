@@ -24,6 +24,7 @@ import com.example.strvaa.tracking.AutoDetectState
 import com.example.strvaa.tracking.DailyStepState
 import com.example.strvaa.tracking.HealthConnectUiState
 import com.example.strvaa.tracking.LocationTrackingService
+import com.example.strvaa.tracking.StepTrendTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -36,9 +37,15 @@ import kotlinx.coroutines.withContext
 
 enum class AppTab(val label: String) {
     TRACK("Track"),
+    STEPS("Steps"),
     HISTORY("History"),
     STATS("Stats"),
 }
+
+data class StepTrendsRequest(
+    val initialTab: StepTrendTab,
+    val anchorDayKey: Long,
+)
 
 enum class HistoryFilter(val label: String) {
     ALL("All"),
@@ -80,6 +87,9 @@ class StrvaaViewModel(application: Application) : AndroidViewModel(application) 
     private val _showHeatmap = MutableStateFlow(false)
     val showHeatmap: StateFlow<Boolean> = _showHeatmap.asStateFlow()
 
+    private val _stepTrendsRequest = MutableStateFlow<StepTrendsRequest?>(null)
+    val stepTrendsRequest: StateFlow<StepTrendsRequest?> = _stepTrendsRequest.asStateFlow()
+
     private val _selectedSessionId = MutableStateFlow<String?>(null)
     val selectedSession: StateFlow<RunSession?> = combine(
         repository.sessions,
@@ -98,6 +108,14 @@ class StrvaaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectTab(tab: AppTab) {
         _selectedTab.value = tab
+    }
+
+    fun openStepTrends(tab: StepTrendTab, anchorDayKey: Long) {
+        _stepTrendsRequest.value = StepTrendsRequest(initialTab = tab, anchorDayKey = anchorDayKey)
+    }
+
+    fun closeStepTrends() {
+        _stepTrendsRequest.value = null
     }
 
     fun setHistoryFilter(filter: HistoryFilter) {

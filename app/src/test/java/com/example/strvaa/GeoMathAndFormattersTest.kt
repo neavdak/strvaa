@@ -332,8 +332,8 @@ class GeoMathAndFormattersTest {
         assertEquals(90, nextDayReboot.todaySteps)
         assertEquals(220, nextDayReboot.historyByDay[101L])
 
-        // Multi-day gap resets today to 0, archives previous day, keeps <= 90d history, and prunes > 90-day-old history
-        val withOldHistory = nextDayReboot.historyByDay + (60L to 5_000) + (10L to 3_200)
+        // Multi-day gap resets today to 0, archives previous day, keeps <= 400d history, and prunes > 400-day-old history
+        val withOldHistory = nextDayReboot.historyByDay + (60L to 5_000) + (-350L to 3_200)
         val gap = DailyStepMath.applyReading(
             nextDayReboot.dayKey, nextDayReboot.lastRawCounter, nextDayReboot.todaySteps, withOldHistory,
             sensorValue = 9_000f,
@@ -343,7 +343,7 @@ class GeoMathAndFormattersTest {
         assertEquals(0, gap.todaySteps)
         assertEquals(90, gap.historyByDay[102L])
         assertEquals(5_000, gap.historyByDay[60L])
-        assertNull(gap.historyByDay[10L])
+        assertNull(gap.historyByDay[-350L])
         assertEquals(755, gap.historyByDay[100L])
 
         // Backward clock shift preserves today count and re-anchors baseline

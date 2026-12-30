@@ -97,7 +97,9 @@ class StrvaaStepDialWidget : GlanceAppWidget() {
             val theme = snap.theme
             val size = LocalSize.current
             val isCompact = size.height < 130.dp
-            val openApp = actionStartActivity<MainActivity>()
+            val openApp = actionStartActivity<MainActivity>(
+                actionParametersOf(KEY_WIDGET_OPEN_STEPS to true)
+            )
             val cycleTheme = actionRunCallback<CycleFunkyThemeAction>(
                 actionParametersOf(KEY_WIDGET_KIND to WidgetKind.STEP_DIAL.name)
             )
@@ -282,7 +284,9 @@ class StrvaaStreakWidget : GlanceAppWidget() {
             val theme = snap.theme
             val size = LocalSize.current
             val isCompact = size.height < 120.dp
-            val openApp = actionStartActivity<MainActivity>()
+            val openApp = actionStartActivity<MainActivity>(
+                actionParametersOf(KEY_WIDGET_OPEN_STEPS to true)
+            )
             val quickRun = actionStartActivity<MainActivity>(
                 actionParametersOf(
                     KEY_WIDGET_START to true,
